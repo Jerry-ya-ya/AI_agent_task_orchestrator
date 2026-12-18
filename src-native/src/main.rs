@@ -9,6 +9,7 @@ mod model;
 mod pages;
 mod preview;
 mod sidecar;
+mod terminal;
 
 use eframe::egui;
 use std::{error::Error, io, path::PathBuf};

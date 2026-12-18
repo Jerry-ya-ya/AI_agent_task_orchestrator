@@ -1,6 +1,6 @@
 use crate::{
     api::Mutation,
-    app::{status_color, Agentboard, MUTED},
+    app::{copy_button, status_color, Agentboard, MUTED},
     model::*,
     preview,
 };
@@ -166,7 +166,10 @@ impl Agentboard {
                 });
                 ui.separator();
                 if let Some(error) = &self.error {
-                    ui.colored_label(Color32::LIGHT_RED, error);
+                    ui.horizontal_wrapped(|ui| {
+                        copy_button(ui, error);
+                        ui.colored_label(Color32::LIGHT_RED, error);
+                    });
                 }
                 if self.busy {
                     ui.spinner();
@@ -548,19 +551,24 @@ impl Agentboard {
             .num_columns(2)
             .striped(true)
             .show(ui, |ui| {
-                for (label, value) in [
-                    ("Branch", task.branch_name.as_deref()),
-                    ("Workspace", task.worktree_path.as_deref()),
-                    ("Base branch", task.base_branch.as_deref()),
-                    ("Commit summary", task.commit_summary.as_deref()),
-                    ("Publish commit", task.publish_commit_sha.as_deref()),
-                    ("Model", Some(task.model_id.as_str())),
-                    ("Reasoning", Some(task.model_effort.as_str())),
-                    ("Mode", Some(task.agent_mode.as_str())),
-                    ("Created", Some(task.created_at.as_str())),
-                    ("Updated", Some(task.updated_at.as_str())),
+                for (label, value, copy) in [
+                    ("Branch", task.branch_name.as_deref(), false),
+                    ("Workspace", task.worktree_path.as_deref(), false),
+                    ("Base branch", task.base_branch.as_deref(), false),
+                    ("Commit summary", task.commit_summary.as_deref(), true),
+                    ("Publish commit", task.publish_commit_sha.as_deref(), false),
+                    ("Model", Some(task.model_id.as_str()), false),
+                    ("Reasoning", Some(task.model_effort.as_str()), false),
+                    ("Mode", Some(task.agent_mode.as_str()), false),
+                    ("Created", Some(task.created_at.as_str()), false),
+                    ("Updated", Some(task.updated_at.as_str()), false),
                 ] {
-                    ui.label(RichText::new(label).color(MUTED));
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(label).color(MUTED));
+                        if copy {
+                            copy_button(ui, value.unwrap_or_default());
+                        }
+                    });
                     ui.add(
                         egui::Label::new(RichText::new(value.unwrap_or("—")).monospace())
                             .wrap()
@@ -748,6 +756,10 @@ fn run_panel(ui: &mut egui::Ui, run: &Run, index: usize) {
             if let Some(finished) = &run.finished_at {
                 ui.label(format!("Finished {finished}"));
             }
+            ui.horizontal(|ui| {
+                ui.strong("Result summary");
+                copy_button(ui, &run.result_summary);
+            });
             ui.label(if run.result_summary.is_empty() {
                 "No result summary."
             } else {
@@ -797,6 +809,7 @@ fn run_panel(ui: &mut egui::Ui, run: &Run, index: usize) {
                 egui::CollapsingHeader::new(title)
                     .id_salt(("log", run.id, title))
                     .show(ui, |ui| {
+                        copy_button(ui, output);
                         ui.add(
                             egui::Label::new(
                                 RichText::new(if output.is_empty() {

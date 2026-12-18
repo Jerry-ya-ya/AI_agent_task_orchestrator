@@ -199,3 +199,7 @@
 ## 2026/11/13
 
 - Add SVG icons to collapsed Rust navigation, show Crust and WebViewer memory alongside five-hour and weekly Codex quotas, and enable window dragging from the toolbar.
+
+## 2026/11/15
+
+- Share the native backend, SQLite database, and worker with browser development through an authenticated local bridge, add an isolated browser mode and per-database locking, and enable task review and existing Feature branch registration from the Rust and Angular graphs.

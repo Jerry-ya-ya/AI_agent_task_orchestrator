@@ -6,6 +6,7 @@ use crate::{
     model::*,
     preview::Preview,
     sidecar::BackendConnection,
+    terminal::Terminal,
 };
 use eframe::egui::{self, Color32, RichText, Vec2};
 use serde::{Deserialize, Serialize};
@@ -52,6 +53,7 @@ pub const ICONS: [(&str, &[u8]); 4] = [
 pub enum Page {
     Board,
     Features,
+    Terminal,
     History,
     Worklog,
     Settings,
@@ -64,6 +66,7 @@ impl Page {
         match self {
             Self::Board => egui::include_image!("../icons/taskboard.svg"),
             Self::Features => egui::include_image!("../icons/features.svg"),
+            Self::Terminal => egui::include_image!("../icons/terminal.svg"),
             Self::History => egui::include_image!("../icons/history.svg"),
             Self::Worklog => egui::include_image!("../icons/worklog.svg"),
             Self::Connections => egui::include_image!("../icons/connections.svg"),
@@ -76,6 +79,7 @@ impl Page {
         match self {
             Self::Board => "Taskboard",
             Self::Features => "Features",
+            Self::Terminal => "Terminal",
             Self::History => "Task history",
             Self::Worklog => "Update log",
             Self::Settings => "Settings",
@@ -114,6 +118,7 @@ pub struct Agentboard {
     pub dialog: Option<(egui::ViewportId, Dialog)>,
     pub close_dialog_on_success: bool,
     pub graph: GraphView,
+    terminal: Terminal,
     pub preview: Preview,
     pub preview_slot: Option<(String, egui::Rect)>,
     pub preferences: Preferences,
@@ -181,6 +186,7 @@ impl Agentboard {
             dialog: None,
             close_dialog_on_success: false,
             graph: GraphView::default(),
+            terminal: Terminal::default(),
             preview: Preview::new(&home),
             preview_slot: None,
             preferences,
@@ -644,6 +650,7 @@ impl Agentboard {
                 for page in [
                     Page::Board,
                     Page::Features,
+                    Page::Terminal,
                     Page::History,
                     Page::Worklog,
                     Page::Connections,
@@ -662,6 +669,7 @@ impl Agentboard {
 
     fn nav_item(&mut self, ui: &mut egui::Ui, page: Page, custom: Option<&str>) {
         let title = custom.unwrap_or(page.name());
+        let detachable = page != Page::Terminal;
         let button = if self.preferences.compact {
             egui::Button::image(navigation_image(page.navigation_icon(), title))
         } else {
@@ -673,11 +681,18 @@ impl Agentboard {
                 button
                     .frame_when_inactive(page == self.page)
                     .selected(page == self.page)
-                    .sense(egui::Sense::click_and_drag()),
+                    .sense(if detachable {
+                        egui::Sense::click_and_drag()
+                    } else {
+                        egui::Sense::click()
+                    }),
             )
             .on_hover_text(title);
         if response.clicked() {
             self.select(page.clone());
+        }
+        if !detachable {
+            return;
         }
         if response.drag_stopped()
             && ui
@@ -702,10 +717,11 @@ impl Agentboard {
         }
         if let Some(error) = self.error.clone() {
             ui.horizontal_wrapped(|ui| {
-                ui.colored_label(Color32::LIGHT_RED, error);
+                copy_button(ui, &error);
                 if ui.small_button("Dismiss").clicked() {
                     self.error = None;
                 }
+                ui.colored_label(Color32::LIGHT_RED, error);
             });
         }
         if let Some((message, time)) = &self.notice {
@@ -716,6 +732,15 @@ impl Agentboard {
         match page {
             Page::Board => self.taskboard(ui),
             Page::Features => self.features(ui),
+            Page::Terminal => {
+                let directory = self
+                    .board
+                    .projects
+                    .iter()
+                    .find(|project| Some(project.id) == self.preferences.project)
+                    .map(|project| std::path::Path::new(&project.repository_path));
+                self.terminal.show(ui, directory);
+            }
             Page::History => self.history(ui),
             Page::Worklog => self.worklog(ui),
             Page::Settings => self.settings(ui),
@@ -820,6 +845,12 @@ fn navigation_image(source: egui::ImageSource<'static>, label: &str) -> egui::Im
         .alt_text(label)
 }
 
+pub(crate) fn copy_button(ui: &mut egui::Ui, text: &str) {
+    if !text.is_empty() && ui.small_button("Copy").clicked() {
+        ui.ctx().copy_text(text.to_owned());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -829,6 +860,7 @@ mod tests {
         let pages = [
             Page::Board,
             Page::Features,
+            Page::Terminal,
             Page::History,
             Page::Worklog,
             Page::Connections,
